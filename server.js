@@ -83,6 +83,7 @@ class GameRoom {
     this.text    = TEXTS[diff][Math.floor(Math.random() * TEXTS[diff].length)];
     this.startTs = null;
     this.created = Date.now();
+    this.endTimer = null;
 
     // Add host
     this.addPlayer(hostId, hostName, true);
@@ -144,6 +145,42 @@ const rooms    = new Map();   // roomCode -> GameRoom
 const socketRoom = new Map(); // socketId -> roomCode
 const serverClock = new LamportClock();
 
+function sortResults(room) {
+  const players = Object.values(room.players);
+  if (room.mode === 'timed') {
+    return players.sort((a, b) => {
+      if (b.progress !== a.progress) return b.progress - a.progress;
+      if (b.wpm !== a.wpm) return b.wpm - a.wpm;
+      return (a.finishTime || Number.MAX_SAFE_INTEGER) - (b.finishTime || Number.MAX_SAFE_INTEGER);
+    });
+  }
+
+  return players.sort((a, b) => {
+    if (a.finished && b.finished) return a.finishTime - b.finishTime;
+    if (a.finished) return -1;
+    if (b.finished) return 1;
+    return b.progress - a.progress;
+  });
+}
+
+function finalizeRoom(code, room) {
+  if (!room || room.phase === 'finished') return;
+  room.phase = 'finished';
+  if (room.endTimer) {
+    clearTimeout(room.endTimer);
+    room.endTimer = null;
+  }
+  serverClock.tick();
+  const results = sortResults(room);
+  console.log(`[BROADCAST] race_end → room ${code} | T=${serverClock.get()}`);
+  io.to(code).emit('race_end', {
+    results,
+    lc: serverClock.get(),
+    replicaWrites: room.store.logSize()
+  });
+  room.store.commit(results, serverClock.get());
+}
+
 function genCode() {
   let code;
   do { code = Math.random().toString(36).slice(2,8).toUpperCase(); }
@@ -161,9 +198,10 @@ const httpServer = http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html' });
       res.end(data);
     });
-  } else if (req.url === '/status') {
+  } else if (req.url === '/status' || req.url === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
+      ok: true,
       rooms: rooms.size,
       players: socketRoom.size,
       serverClock: serverClock.get(),
@@ -250,6 +288,12 @@ io.on('connection', (socket) => {
     setTimeout(() => {
       if (room) { room.phase = 'racing'; serverClock.tick(); }
     }, 3500);
+
+    if (room.mode === 'timed') {
+      room.endTimer = setTimeout(() => {
+        finalizeRoom(code, room);
+      }, 63500);
+    }
   });
 
   // ── PROGRESS UPDATE ──
@@ -282,16 +326,7 @@ io.on('connection', (socket) => {
     if (room.allFinished() || (finished && room.phase === 'racing')) {
       const allDone = room.allFinished();
       if (allDone) {
-        room.phase = 'finished';
-        serverClock.tick();
-        const results = Object.values(room.players).sort((a,b)=>{
-          if(a.finished && b.finished) return a.finishTime - b.finishTime;
-          if(a.finished) return -1; if(b.finished) return 1;
-          return b.progress - a.progress;
-        });
-        console.log(`[BROADCAST] race_end → room ${code} | T=${serverClock.get()}`);
-        io.to(code).emit('race_end', { results, lc: serverClock.get(), replicaWrites: room.store.logSize() });
-        room.store.commit(results, serverClock.get());
+        finalizeRoom(code, room);
       }
     }
   });
@@ -317,6 +352,7 @@ io.on('connection', (socket) => {
         serverClock.tick();
 
         if (room.isEmpty()) {
+          if (room.endTimer) clearTimeout(room.endTimer);
           rooms.delete(code);
           console.log(`[ROOM ${code}] Deleted (empty)`);
         } else {

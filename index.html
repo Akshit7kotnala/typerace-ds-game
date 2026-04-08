@@ -289,7 +289,7 @@ select option { background:var(--surface2); }
 <!-- ═══════════════ HEADER ═══════════════ -->
 <header>
   <div class="logo">TYPERACE DS</div>
-  <div class="sub">Distributed Multiplayer · Real-Time · Multi-Tab</div>
+  <div class="sub">Distributed Multiplayer · Real-Time · Online Rooms</div>
   <div><span class="ds-pill"><span class="live-dot"></span>Clock Sync · IPC · Client-Server · Replication</span></div>
 </header>
 
@@ -325,7 +325,7 @@ select option { background:var(--surface2); }
   </div>
 
   <div class="ds-strip">
-    <div class="ds-chip"><b>BroadcastChannel API</b>Real IPC between browser tabs — simulates distributed nodes</div>
+    <div class="ds-chip"><b>Socket.IO IPC</b>Real-time room communication across browsers and devices</div>
     <div class="ds-chip"><b>Lamport Clock</b>Logical timestamps for event ordering across nodes</div>
     <div class="ds-chip"><b>Client-Server</b>Host tab = Server node, others = Client nodes</div>
     <div class="ds-chip"><b>State Replication</b>Game state replicated to all connected nodes</div>
@@ -415,6 +415,7 @@ select option { background:var(--surface2); }
 
 </div><!-- /wrap -->
 
+<script src="/socket.io/socket.io.js"></script>
 <script>
 'use strict';
 /* ════════════════════════════════════════════════════════════
@@ -540,6 +541,9 @@ let G = {
   netMsgs:0,
   syncOffset:0,
   totalFinished:0,
+  socket:null,
+  socketBound:false,
+  serverReplicaWrites:0,
 };
 
 /* ════════════════════════════════════════════════════════════
@@ -565,171 +569,216 @@ function netLog(msg, cls='s'){
   });
 }
 
+function connectSocket(){
+  if (G.socket) return G.socket;
+  if (typeof io !== 'function') {
+    toast('❌ Realtime client failed to load.');
+    return null;
+  }
+  G.socket = io({
+    transports: ['websocket', 'polling']
+  });
+  bindSocketHandlers(G.socket);
+  return G.socket;
+}
+
+function bindSocketHandlers(socket){
+  if (G.socketBound) return;
+  G.socketBound = true;
+
+  socket.on('connect', ()=>{
+    G.myId = socket.id;
+    netLog(`⊕ Connected to server [${socket.id.slice(-6)}]`, 'x');
+    requestClockSync();
+  });
+
+  socket.on('disconnect', ()=>{
+    netLog('⚠ Connection lost to server', 'e');
+    if (G.phase !== 'setup') {
+      toast('⚠ Disconnected from server.');
+    }
+  });
+
+  socket.on('connect_error', ()=>{
+    netLog('⚠ Unable to reach realtime server', 'e');
+    toast('❌ Could not connect to game server.');
+  });
+
+  socket.on('error', ({ msg })=>{
+    netLog(`⚠ ${msg}`, 'e');
+    toast(`❌ ${msg}`);
+  });
+
+  socket.on('room_created', payload=>{
+    G.roomId = payload.code;
+    G.myId = payload.myId;
+    G.diff = payload.diff;
+    G.mode = payload.mode;
+    G.text = payload.text;
+    G.phase = payload.phase || 'lobby';
+    G.serverReplicaWrites = payload.replicaWrites || 0;
+    G.lc.recv(payload.lc || 0);
+    syncPlayers(payload.players || []);
+    netLog(`⊕ Room ${payload.code} created on server`, 'x');
+    showLobby();
+    requestClockSync();
+  });
+
+  socket.on('join_ack', payload=>{
+    G.roomId = payload.code;
+    G.myId = payload.myId;
+    G.diff = payload.diff;
+    G.mode = payload.mode;
+    G.text = payload.text;
+    G.phase = payload.phase || 'lobby';
+    G.serverReplicaWrites = payload.replicaWrites || 0;
+    G.lc.recv(payload.lc || 0);
+    syncPlayers(payload.players || []);
+    netLog(`← Joined room ${payload.code}`, 'r');
+    showLobby();
+    toast('🎮 Joined room successfully!');
+    requestClockSync();
+  });
+
+  socket.on('player_joined', payload=>{
+    const joined = payload.player;
+    G.phase = payload.phase || G.phase;
+    G.text = payload.text || G.text;
+    G.mode = payload.mode || G.mode;
+    G.diff = payload.diff || G.diff;
+    G.serverReplicaWrites = payload.replicaWrites || G.serverReplicaWrites;
+    G.lc.recv(payload.lc || 0);
+    syncPlayers(payload.players || []);
+    if (joined && joined.id !== G.myId) {
+      netLog(`← Player ${joined.name} joined`, 'r');
+      toast(`🎮 ${joined.name} joined!`);
+    }
+  });
+
+  socket.on('player_left', payload=>{
+    const leftId = payload.id;
+    const previousHost = G.isHost;
+    const leftPlayer = G.players[leftId];
+    G.phase = payload.phase || G.phase;
+    G.text = payload.text || G.text;
+    G.mode = payload.mode || G.mode;
+    G.diff = payload.diff || G.diff;
+    G.serverReplicaWrites = payload.replicaWrites || G.serverReplicaWrites;
+    G.lc.recv(payload.lc || 0);
+    syncPlayers(payload.players || []);
+    if (leftPlayer) {
+      netLog(`← Player ${leftPlayer.name} left`, 'r');
+      toast(`⚠ ${leftPlayer.name} left the room`);
+    }
+    if (!previousHost && G.isHost) {
+      netLog('⊕ Host reassigned to you', 'x');
+      toast('👑 You are now the host');
+    }
+  });
+
+  socket.on('race_start', payload=>{
+    G.text = payload.text;
+    G.mode = payload.mode;
+    G.diff = payload.diff;
+    G.lc.recv(payload.lc || 0);
+    syncPlayers(payload.players || []);
+    requestClockSync();
+    const adjustedStartTs = payload.startTs - G.syncOffset;
+    netLog(`← RACE_START received · server sync ${G.syncOffset.toFixed(1)}ms`, 'r');
+    beginCountdown(false, adjustedStartTs);
+  });
+
+  socket.on('player_progress', payload=>{
+    const p = G.players[payload.id];
+    if (!p || p.isMe) return;
+    G.lc.recv(payload.lc || 0);
+    p.progress = payload.progress;
+    p.wpm = payload.wpm;
+    p.finished = payload.finished;
+    p.finishTime = payload.finishTime;
+    updateTrack(p);
+  });
+
+  socket.on('race_end', payload=>{
+    G.lc.recv(payload.lc || 0);
+    G.serverReplicaWrites = payload.replicaWrites || G.serverReplicaWrites;
+    payload.results.forEach(rp=>{
+      if (G.players[rp.id]) {
+        G.players[rp.id].progress = rp.progress;
+        G.players[rp.id].wpm = rp.wpm;
+        G.players[rp.id].finished = rp.finished;
+        G.players[rp.id].finishTime = rp.finishTime;
+      }
+    });
+    finalizeRace();
+    setTimeout(displayResults, 400);
+  });
+
+  socket.on('pong_sync', ({ clientTs, serverTs, serverLc })=>{
+    const now = Date.now();
+    const rtt = now - clientTs;
+    G.syncOffset = serverTs - (clientTs + rtt / 2);
+    G.lc.recv(serverLc || 0);
+  });
+}
+
+function requestClockSync(){
+  if (!G.socket || !G.socket.connected) return;
+  G.socket.emit('ping_sync', { clientTs: Date.now() });
+}
+
+function teardownSocket(){
+  if (!G.socket) return;
+  G.socket.disconnect();
+  G.socket = null;
+  G.socketBound = false;
+}
+
+function syncPlayers(players){
+  const prevIsHost = G.isHost;
+  G.players = {};
+  players.forEach(p=>{
+    G.players[p.id] = {
+      ...p,
+      isMe: p.id === G.myId,
+      isBot: !!p.isBot
+    };
+  });
+  const me = G.players[G.myId];
+  G.isHost = !!(me && me.isHost);
+  if (prevIsHost !== G.isHost) {
+    document.getElementById('btnStart').style.display = G.isHost ? 'inline-flex' : 'none';
+  }
+  updateLobbyUI();
+}
+
 /* ════════════════════════════════════════════════════════════
    ROOM MANAGEMENT
    ════════════════════════════════════════════════════════════ */
-function genRoom(){ return Math.random().toString(36).slice(2,8).toUpperCase(); }
-function genId()  { return 'node_'+Math.random().toString(36).slice(2,10); }
-
 function hostRoom(){
+  const socket = connectSocket();
+  if (!socket) return;
   const name = document.getElementById('iName').value.trim() || 'Player1';
   G.diff   = document.getElementById('iDiff').value;
   G.mode   = document.getElementById('iMode').value;
-  G.roomId = genRoom();
-  G.myId   = genId();
   G.isHost = true;
-  G.syncOffset = (Math.random()-.5)*80;
-
-  // Pick text
-  const pool = TEXTS[G.diff];
-  G.text = pool[Math.floor(Math.random()*pool.length)];
-
-  // Setup MOM
-  G.mom = new MOM('typerace_'+G.roomId, G.myId);
-  setupMOMHandlers();
-
-  // Add self
-  addPlayer({ id:G.myId, name, color:COLORS[0], emoji:EMOJIS[0], isMe:true, isBot:false, progress:0, wpm:0, finished:false, finishTime:null });
-
-  G.lc.tick();
-  netLog(`⊕ Room ${G.roomId} created. Host node: ${G.myId.slice(-6)}`, 'x');
-  netLog(`⊕ Lamport Clock init T=${G.lc.get()} · BroadcastChannel open`, 'x');
-
-  // Broadcast room info periodically so late joiners can catch up
-  G.announceInt = setInterval(announceRoom, 1500);
-
-  showLobby();
+  G.syncOffset = 0;
+  netLog(`→ CREATE_ROOM (${G.diff}/${G.mode})`, 's');
+  socket.emit('create_room', { name, diff: G.diff, mode: G.mode });
 }
 
 function joinRoom(){
+  const socket = connectSocket();
+  if (!socket) return;
   const name  = document.getElementById('iName').value.trim() || 'Player2';
   const code  = document.getElementById('iRoom').value.trim().toUpperCase();
   if(!code){ toast('❌ Enter a room code!'); return; }
 
   G.roomId = code;
-  G.myId   = genId();
   G.isHost = false;
-  G.syncOffset = (Math.random()-.5)*80;
-
-  G.mom = new MOM('typerace_'+G.roomId, G.myId);
-  setupMOMHandlers();
-
-  netLog(`→ [T=${G.lc.tick()}] JOIN_REQUEST to room ${code}`, 's');
-
-  // Send join request
-  G.mom.send('JOIN_REQ',{ name, id:G.myId });
-
-  // Timeout if host doesn't respond
-  G._joinTimeout = setTimeout(()=>{
-    toast('❌ Room not found or host offline!');
-    G.mom.close(); G.mom=null;
-  }, 5000);
-
-  // Setup my player card
-  addPlayer({ id:G.myId, name, color:COLORS[Object.keys(G.players).length % COLORS.length], emoji:EMOJIS[Object.keys(G.players).length % EMOJIS.length], isMe:true, isBot:false, progress:0, wpm:0, finished:false, finishTime:null });
-
-  showLobby();
-  document.getElementById('lbRoleTag').textContent = 'CLIENT NODE';
-  document.getElementById('lbRoleTag').style.color = 'var(--accent4)';
-  document.getElementById('lbCode').textContent = code;
-  document.getElementById('lbHint').textContent = 'Waiting for host to start...';
-  document.getElementById('btnStart').style.display = 'none';
-}
-
-function announceRoom(){
-  if(!G.isHost) return;
-  G.mom.send('ROOM_STATE',{
-    roomId: G.roomId,
-    text:   G.text,
-    mode:   G.mode,
-    diff:   G.diff,
-    players: Object.values(G.players).map(p=>({id:p.id,name:p.name,color:p.color,emoji:p.emoji,isBot:p.isBot})),
-    phase:  G.phase,
-    hostId: G.myId,
-    lc:     G.lc.tick()
-  });
-}
-
-function setupMOMHandlers(){
-  const m = G.mom;
-
-  // Host receives join requests
-  m.on('JOIN_REQ', msg=>{
-    if(!G.isHost) return;
-    clearTimeout(msg._joinTimeout);
-    const n = Object.keys(G.players).length;
-    const p = { id:msg.payload.id, name:msg.payload.name, color:COLORS[n%COLORS.length], emoji:EMOJIS[n%EMOJIS.length], isMe:false, isBot:false, progress:0, wpm:0, finished:false, finishTime:null };
-    addPlayer(p);
-    G.store.commit(G.players, G.lc.get());
-    announceRoom();
-    netLog(`← Player ${p.name} joined [${p.id.slice(-4)}]`, 'r');
-    toast(`🎮 ${p.name} joined!`);
-    updateLobbyUI();
-  });
-
-  // Client receives room state from host
-  m.on('ROOM_STATE', msg=>{
-    if(G.isHost) return;
-    clearTimeout(G._joinTimeout);
-    const s = msg.payload;
-    G.text = s.text; G.mode = s.mode; G.diff = s.diff;
-    // Sync players
-    const myP = G.players[G.myId];
-    G.players = {};
-    s.players.forEach((p,i)=>{
-      G.players[p.id] = { ...p, progress:0, wpm:0, finished:false, finishTime:null, isMe: p.id===G.myId };
-    });
-    if(myP && !G.players[G.myId]) G.players[G.myId]=myP;
-    document.getElementById('lbCode').textContent = s.roomId;
-    G.lc.recv(s.lc);
-    updateLobbyUI();
-  });
-
-  // Host broadcasts START
-  m.on('RACE_START', msg=>{
-    if(G.isHost) return;
-    G.lc.recv(msg.payload.lc);
-    netLog(`← RACE_START received · syncing clock offset`, 'r');
-    // Clock sync: adjust for network latency estimate
-    G.startTs = msg.payload.startTs + G.syncOffset;
-    G.text    = msg.payload.text;
-    G.mode    = msg.payload.mode;
-    beginCountdown(true, msg.payload.startTs);
-  });
-
-  // Progress updates from other players
-  m.on('PROGRESS', msg=>{
-    const p = G.players[msg.payload.id];
-    if(!p || p.isMe) return;
-    G.lc.recv(msg.payload.lc);
-    p.progress   = msg.payload.progress;
-    p.wpm        = msg.payload.wpm;
-    p.finished   = msg.payload.finished;
-    p.finishTime = msg.payload.finishTime;
-    updateTrack(p);
-    if(p.finished) checkAllDone();
-  });
-
-  // Results sync
-  m.on('FINAL_RESULTS', msg=>{
-    if(G.isHost) return;
-    G.lc.recv(msg.payload.lc);
-    // Merge results
-    msg.payload.players.forEach(rp=>{
-      if(G.players[rp.id]){
-        G.players[rp.id].wpm = rp.wpm;
-        G.players[rp.id].finishTime = rp.finishTime;
-        G.players[rp.id].finished = rp.finished;
-        G.players[rp.id].progress = rp.progress;
-      }
-    });
-    setTimeout(displayResults, 300);
-  });
-
-  // Ping-pong for clock sync
-  m.on('PING', msg=>{
-    m.send('PONG',{ pingTs:msg.payload.ts, lc:G.lc.tick() }, msg.from);
-  });
+  G.syncOffset = 0;
+  netLog(`→ JOIN_ROOM ${code}`, 's');
+  socket.emit('join_room', { name, code });
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -745,7 +794,13 @@ function showLobby(){
   if(G.isHost){
     document.getElementById('lbCode').textContent = G.roomId;
     document.getElementById('lbRoleTag').textContent = 'HOST · SERVER NODE';
+    document.getElementById('lbRoleTag').style.color = 'var(--accent3)';
+  } else {
+    document.getElementById('lbRoleTag').textContent = 'CLIENT NODE';
+    document.getElementById('lbRoleTag').style.color = 'var(--accent4)';
   }
+  document.getElementById('lbCode').textContent = G.roomId || '------';
+  document.getElementById('btnStart').style.display = G.isHost ? 'inline-flex' : 'none';
   updateLobbyUI();
 }
 
@@ -764,17 +819,18 @@ function updateLobbyUI(){
     el.appendChild(d);
   });
   document.getElementById('lbSync').textContent=
-    `Lamport T=${G.lc.get()} · ${cnt} node${cnt>1?'s':''} connected · BroadcastChannel active`;
+    `Lamport T=${G.lc.get()} · ${cnt} node${cnt>1?'s':''} connected · Socket.IO active`;
   if(G.isHost){
     document.getElementById('btnStart').disabled = cnt < 2;
     document.getElementById('lbHint').textContent = cnt<2?'Need 2+ players':'Ready to start!';
+  } else {
+    document.getElementById('lbHint').textContent = 'Waiting for host to start...';
   }
 }
 
 function leaveLobby(){
-  G.mom && G.mom.close();
-  clearInterval(G.announceInt);
-  G.players={}; G.mom=null;
+  clearAll();
+  teardownSocket();
   show('scSetup');
 }
 
@@ -782,22 +838,10 @@ function leaveLobby(){
    START RACE
    ════════════════════════════════════════════════════════════ */
 function hostStartGame(){
-  clearInterval(G.announceInt);
-  const startTs = Date.now() + 3500; // Start after countdown
-  G.startTs = startTs;
-
-  netLog(`→ RACE_START broadcast · T=${G.lc.tick()} · startTs=${startTs}`, 's');
-  G.mom.send('RACE_START',{
-    startTs, text:G.text, mode:G.mode, diff:G.diff,
-    players: Object.values(G.players).map(p=>({id:p.id,name:p.name,color:p.color,emoji:p.emoji})),
-    lc: G.lc.get()
-  });
-
-  // Simulate clock sync ping
-  netLog(`→ PING broadcast for NTP sync`, 'x');
-  G.mom.send('PING',{ ts:Date.now(), lc:G.lc.tick() });
-
-  beginCountdown(false, startTs);
+  if (!G.socket) return;
+  requestClockSync();
+  netLog(`→ START_RACE ${G.roomId}`, 's');
+  G.socket.emit('start_race', { code: G.roomId });
 }
 
 function beginCountdown(isClient, startTs){
@@ -856,7 +900,12 @@ function beginRace(){
       rem--;
       tb.textContent=`0:${String(rem).padStart(2,'0')}`;
       if(rem<=10) tb.classList.add('timerCrit');
-      if(rem<=0){ clearInterval(G.timerInt); endRace(); }
+      if(rem<=0){
+        clearInterval(G.timerInt);
+        lockTyping();
+        sendProgress(true);
+        toast('⏱ Time is up! Waiting for final standings...');
+      }
     },1000);
   } else {
     G.timerInt=setInterval(()=>{
@@ -925,10 +974,7 @@ function onType(e){
 
   // Broadcast progress (throttled ~every 5 chars)
   if(G.myTyped%5===0){
-    G.mom && G.mom.send('PROGRESS',{
-      id:G.myId, progress:G.myPos, wpm:calcWpm(),
-      finished:false, finishTime:null, lc:G.lc.tick()
-    });
+    sendProgress(false);
     G.store.commit({id:G.myId,progress:G.myPos}, G.lc.get());
   }
 
@@ -957,41 +1003,38 @@ function finishMe(){
   G.totalFinished++;
   const me=G.players[G.myId];
   me.finished=true; me.finishTime=Date.now()-G.startTs; me.wpm=calcWpm(); me.progress=1;
-  document.getElementById('typeIn').disabled=true;
-  G.mom && G.mom.send('PROGRESS',{
-    id:G.myId, progress:1, wpm:me.wpm, finished:true, finishTime:me.finishTime, lc:G.lc.tick()
-  });
+  lockTyping();
+  sendProgress(true);
   netLog(`→ FINISH sent · WPM=${me.wpm} · T=${G.lc.get()}`, 's');
   toast('🏁 You finished! Great job!');
-  checkAllDone();
 }
 
-function checkAllDone(){
-  const all=Object.values(G.players);
-  const done=all.filter(p=>p.finished).length;
-  if(done>=all.length) setTimeout(endRace,600);
-  else if(done===1 && all.length>1){
-    // Give remaining players 10s after first finishes
-    if(!G._endTimer) G._endTimer=setTimeout(endRace, 10000);
-  }
+function sendProgress(finished){
+  if (!G.socket || !G.roomId) return;
+  const me = G.players[G.myId];
+  if (!me) return;
+  G.socket.emit('progress', {
+    code: G.roomId,
+    progress: me.progress,
+    wpm: me.wpm,
+    finished: !!finished,
+    finishTime: me.finishTime
+  });
 }
 
-function endRace(){
+function lockTyping(){
+  const inp = document.getElementById('typeIn');
+  inp.disabled = true;
+  inp.blur();
+}
+
+function finalizeRace(){
   if(G.phase==='finished') return;
   G.phase='finished';
   clearInterval(G.timerInt); clearInterval(G.wpmInt);
   G.botInts.forEach(clearInterval); G.botInts=[];
   clearTimeout(G._endTimer);
-
-  if(G.isHost){
-    netLog(`→ FINAL_RESULTS broadcast · Replicating standings`, 's');
-    G.mom.send('FINAL_RESULTS',{
-      players: Object.values(G.players).map(p=>({id:p.id,wpm:p.wpm,progress:p.progress,finished:p.finished,finishTime:p.finishTime})),
-      lc:G.lc.tick()
-    });
-    G.store.commit(Object.values(G.players), G.lc.get());
-  }
-  setTimeout(displayResults, 800);
+  lockTyping();
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -1015,10 +1058,9 @@ function spawnBots(){
         updateTrack(p);
         if(progress>=1&&!p.finished){
           p.finished=true; p.finishTime=Date.now()-G.startTs; p.progress=1;
-          G.mom && G.mom.send('PROGRESS',{id:p.id,progress:1,wpm:p.wpm,finished:true,finishTime:p.finishTime,lc:G.lc.tick()});
+          updateTrack(p);
           clearInterval(iv);
           G.totalFinished++;
-          checkAllDone();
         }
       },80);
       G.botInts.push(iv);
@@ -1032,6 +1074,11 @@ function spawnBots(){
 function displayResults(){
   show('scResults');
   const sorted=[...Object.values(G.players)].sort((a,b)=>{
+    if(G.mode==='timed'){
+      if(b.progress!==a.progress) return b.progress-a.progress;
+      if(b.wpm!==a.wpm) return b.wpm-a.wpm;
+      return (a.finishTime||Number.MAX_SAFE_INTEGER)-(b.finishTime||Number.MAX_SAFE_INTEGER);
+    }
     if(a.finished&&b.finished) return a.finishTime-b.finishTime;
     if(a.finished) return -1; if(b.finished) return 1;
     return b.progress-a.progress;
@@ -1060,13 +1107,13 @@ function displayResults(){
     Role                : ${G.isHost?'SERVER (Host)':'CLIENT'}<br>
     Lamport Clock (final): T=${G.lc.get()}<br>
     Total IPC Messages  : ${G.netMsgs}<br>
-    State Writes (Replica): ${G.store.writes}<br>
+    State Writes (Replica): ${Math.max(G.store.writes, G.serverReplicaWrites)}<br>
     Clock Sync Offset   : ${G.syncOffset.toFixed(2)} ms<br>
     Nodes in race       : ${Object.keys(G.players).length}<br>
     <br>
     <span style="color:var(--accent)">━━ DS Concepts Demonstrated ━━</span><br>
     ✅ Lamport Logical Clock  (Unit III — Clock Synchronization)<br>
-    ✅ BroadcastChannel IPC   (Unit III — Inter-Process Communication)<br>
+    ✅ Socket.IO IPC          (Unit III — Inter-Process Communication)<br>
     ✅ Client-Server Model    (Unit I  — Distributed Computing Models)<br>
     ✅ State Replication      (Unit IV — Replica Management)<br>
     ✅ Message-Oriented Middleware (Unit III — MOM)<br>
@@ -1077,16 +1124,23 @@ function displayResults(){
 
 function playAgain(){
   clearAll();
-  if(G.isHost) hostRoom_again();
-  else show('scSetup');
+  teardownSocket();
+  show('scSetup');
 }
-function backHome(){ clearAll(); show('scSetup'); }
+function backHome(){ clearAll(); teardownSocket(); show('scSetup'); }
 function clearAll(){
   clearInterval(G.timerInt); clearInterval(G.wpmInt);
   G.botInts.forEach(clearInterval); G.botInts=[];
   clearTimeout(G._endTimer); clearInterval(G.announceInt);
   G.players={}; G.phase='setup'; G.done=false;
   G.netMsgs=0; G.totalFinished=0;
+  G.roomId=null; G.myId=null; G.isHost=false; G.text='';
+  G.syncOffset=0; G.serverReplicaWrites=0;
+  G.store = new ReplicaStore();
+  G.lc = new LamportClock();
+  document.getElementById('typeIn').value = '';
+  document.getElementById('typeIn').disabled = true;
+  document.getElementById('timerBox').classList.remove('timerCrit');
   ['netLog','netLog2'].forEach(id=>{ const e=document.getElementById(id); if(e) e.innerHTML=''; });
 }
 function hostRoom_again(){ show('scSetup'); }
