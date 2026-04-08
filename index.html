@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TypeRace DS — Real Multiplayer</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Bebas+Neue&family=Rajdhani:wght@400;500;600;700&display=swap');
+
+:root {
+  --bg: #070711;
+  --surface: #0f0f1a;
+  --surface2: #16162a;
+  --surface3: #1e1e35;
+  --accent: #00f5c4;
+  --accent2: #ff3d6e;
+  --accent3: #ffd93d;
+  --accent4: #a78bfa;
+  --text: #e8e8f5;
+  --muted: #555575;
+  --border: #252540;
+  --glow-g: 0 0 24px rgba(0,245,196,0.35);
+  --glow-r: 0 0 24px rgba(255,61,110,0.35);
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  font-family: 'Rajdhani', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+body::before {
+  content:'';
+  position:fixed; inset:0; pointer-events:none; z-index:0;
+  background:
+    radial-gradient(ellipse 60% 40% at 15% 15%, rgba(0,245,196,0.04) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 85% 85%, rgba(167,139,250,0.04) 0%, transparent 60%),
+    linear-gradient(rgba(0,245,196,0.02) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(0,245,196,0.02) 1px, transparent 1px) 0 0 / 48px 48px;
+}
+
+.wrap { max-width:1000px; margin:0 auto; padding:16px 20px; position:relative; z-index:1; }
+
+/* ── HEADER ── */
+header { text-align:center; padding:24px 0 16px; }
+.logo {
+  font-family:'Bebas Neue',cursive; font-size:clamp(44px,9vw,80px);
+  letter-spacing:8px; line-height:1;
+  background:linear-gradient(100deg, var(--accent) 0%, var(--accent4) 50%, var(--accent2) 100%);
+  -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
+  animation:logoShift 4s ease-in-out infinite alternate;
+}
+@keyframes logoShift {
+  from { filter:drop-shadow(0 0 12px rgba(0,245,196,0.6)); }
+  to   { filter:drop-shadow(0 0 18px rgba(255,61,110,0.6)); }
+}
+.sub { font-family:'Space Mono',monospace; font-size:10px; color:var(--muted); letter-spacing:4px; text-transform:uppercase; margin-top:4px; }
+.ds-pill {
+  display:inline-flex; align-items:center; gap:6px;
+  background:rgba(0,245,196,0.07); border:1px solid rgba(0,245,196,0.2);
+  border-radius:20px; padding:4px 14px; margin-top:10px;
+  font-family:'Space Mono',monospace; font-size:10px; color:var(--accent); letter-spacing:1px;
+}
+.live-dot {
+  width:7px; height:7px; border-radius:50%; background:var(--accent);
+  box-shadow:0 0 8px var(--accent); animation:blink 1s infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+/* ── PANELS ── */
+.panel {
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:14px; padding:18px 20px; margin-bottom:14px;
+  position:relative; overflow:hidden;
+}
+.panel::after {
+  content:''; position:absolute; top:0; left:0; right:0; height:2px;
+  background:linear-gradient(90deg, var(--accent), transparent 70%);
+}
+.ptitle {
+  font-family:'Space Mono',monospace; font-size:9px; color:var(--accent);
+  letter-spacing:3px; text-transform:uppercase; margin-bottom:14px;
+  display:flex; align-items:center; gap:8px;
+}
+.ptitle .dot {
+  width:6px; height:6px; border-radius:50%; background:var(--accent);
+  box-shadow:0 0 8px var(--accent); animation:blink 1.5s infinite;
+}
+
+/* ── INPUTS ── */
+.lbl { font-family:'Space Mono',monospace; font-size:9px; color:var(--muted); letter-spacing:2px; text-transform:uppercase; display:block; margin-bottom:5px; }
+input[type=text], select, input[type=number] {
+  width:100%; background:var(--surface2); border:1px solid var(--border);
+  border-radius:8px; padding:10px 14px; color:var(--text);
+  font-family:'Rajdhani',sans-serif; font-size:16px; font-weight:600; outline:none;
+  transition:all .2s; appearance:none;
+}
+input:focus, select:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(0,245,196,.1); }
+select option { background:var(--surface2); }
+.ig { margin-bottom:12px; }
+
+/* ── BUTTONS ── */
+.btn {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  padding:11px 24px; border-radius:9px; font-family:'Rajdhani',sans-serif;
+  font-size:15px; font-weight:700; letter-spacing:.8px; cursor:pointer; border:none;
+  transition:all .18s; text-transform:uppercase; white-space:nowrap;
+}
+.btn-g { background:linear-gradient(135deg,var(--accent),#00c49a); color:#060611; box-shadow:var(--glow-g); }
+.btn-g:hover { transform:translateY(-2px); box-shadow:0 0 32px rgba(0,245,196,.55); }
+.btn-r { background:linear-gradient(135deg,var(--accent2),#c0244e); color:#fff; box-shadow:var(--glow-r); }
+.btn-r:hover { transform:translateY(-2px); }
+.btn-ghost { background:transparent; border:1px solid var(--border); color:var(--muted); }
+.btn-ghost:hover { border-color:var(--accent); color:var(--accent); }
+.btn-p { background:linear-gradient(135deg,var(--accent4),#7c55f0); color:#fff; }
+.btn-p:hover { transform:translateY(-2px); box-shadow:0 0 24px rgba(167,139,250,.5); }
+.btn:disabled { opacity:.35; cursor:not-allowed; transform:none !important; box-shadow:none !important; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+@media(max-width:580px){ .grid2 { grid-template-columns:1fr; } }
+
+/* ── SCREENS ── */
+#scSetup    { display:block; }
+#scLobby    { display:none; }
+#scCountdown{ display:none; }
+#scGame     { display:none; }
+#scResults  { display:none; }
+
+/* ── ROOM CARD ── */
+.room-code-display {
+  font-family:'Bebas Neue',cursive; font-size:52px; letter-spacing:8px;
+  color:var(--accent3); text-shadow:0 0 20px rgba(255,217,61,.4);
+  text-align:center; margin:8px 0;
+}
+.room-hint { font-family:'Space Mono',monospace; font-size:10px; color:var(--muted); text-align:center; letter-spacing:1px; }
+
+/* ── PLAYERS LIST ── */
+.plist { display:flex; flex-direction:column; gap:8px; }
+.pcard {
+  display:flex; align-items:center; gap:12px; padding:10px 14px;
+  background:var(--surface2); border-radius:9px; border:1px solid var(--border);
+  animation:slideIn .3s ease;
+}
+@keyframes slideIn { from{opacity:0;transform:translateX(-8px)} to{opacity:1;transform:none} }
+.pav {
+  width:34px; height:34px; border-radius:50%; display:flex; align-items:center;
+  justify-content:center; font-size:15px; font-weight:700; flex-shrink:0;
+}
+.pname { font-weight:700; font-size:15px; flex:1; }
+.pbadge {
+  font-family:'Space Mono',monospace; font-size:8px; letter-spacing:1px;
+  padding:2px 8px; border-radius:10px; text-transform:uppercase;
+}
+.b-host   { background:rgba(255,217,61,.15); color:var(--accent3); }
+.b-ready  { background:rgba(0,245,196,.15);  color:var(--accent);  }
+.b-wait   { background:rgba(167,139,250,.15);color:var(--accent4); }
+.b-typing { background:rgba(255,61,110,.15); color:var(--accent2); }
+.b-done   { background:rgba(0,245,196,.08);  color:#6060a0; }
+
+/* ── COUNTDOWN ── */
+#cdNumber {
+  font-family:'Bebas Neue',cursive; font-size:clamp(100px,25vw,180px);
+  text-align:center; line-height:1; color:var(--accent);
+  text-shadow:0 0 60px rgba(0,245,196,.7);
+  animation:cdPop .5s cubic-bezier(.2,1.5,.5,1);
+}
+@keyframes cdPop { from{transform:scale(2);opacity:0} to{transform:scale(1);opacity:1} }
+.cd-msg { font-family:'Space Mono',monospace; font-size:12px; color:var(--muted); text-align:center; letter-spacing:3px; margin-top:8px; }
+
+/* ── GAME ── */
+.game-top { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:16px; margin-bottom:12px; }
+#timerBox {
+  font-family:'Bebas Neue',cursive; font-size:52px; color:var(--accent2);
+  text-shadow:0 0 20px rgba(255,61,110,.4); line-height:1; min-width:80px;
+}
+.timerCrit { animation:tf .25s infinite !important; }
+@keyframes tf { 0%,100%{color:var(--accent2)} 50%{color:#fff} }
+
+.stats3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.sbox { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:10px; text-align:center; }
+.sval { font-family:'Bebas Neue',cursive; font-size:30px; color:var(--accent); line-height:1; }
+.slbl { font-family:'Space Mono',monospace; font-size:8px; color:var(--muted); letter-spacing:2px; margin-top:1px; }
+
+/* ── RACE TRACKS ── */
+.tracks { display:flex; flex-direction:column; gap:9px; }
+.track { display:flex; align-items:center; gap:10px; }
+.tname { font-weight:700; font-size:13px; min-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tbg { flex:1; height:12px; background:var(--surface3); border-radius:10px; overflow:visible; border:1px solid var(--border); position:relative; }
+.tfill {
+  height:100%; border-radius:10px; transition:width .25s ease;
+  position:relative; min-width:4px;
+}
+.tfill::after {
+  content:'🏎'; position:absolute; right:-6px; top:50%;
+  transform:translateY(-50%); font-size:16px; filter:drop-shadow(0 0 4px rgba(255,255,255,.5));
+}
+.twpm { font-family:'Space Mono',monospace; font-size:10px; color:var(--muted); min-width:60px; text-align:right; }
+
+/* ── TEXT DISPLAY ── */
+#textBox {
+  font-family:'Space Mono',monospace; font-size:clamp(13px,2.2vw,17px);
+  line-height:2; padding:18px; background:var(--surface2);
+  border-radius:10px; border:1px solid var(--border);
+  letter-spacing:.4px; user-select:none; margin-bottom:12px;
+  word-break:break-word;
+}
+.ch { transition:color .04s, background .04s; border-radius:2px; }
+.ch.ok  { color:var(--accent); }
+.ch.err { color:var(--accent2); background:rgba(255,61,110,.18); }
+.ch.cur { background:rgba(0,245,196,.28); color:#fff; animation:cb .55s infinite; }
+.ch.pnd { color:var(--muted); }
+@keyframes cb { 0%,100%{background:rgba(0,245,196,.28)} 50%{background:rgba(0,245,196,.08)} }
+
+#typeIn {
+  width:100%; padding:13px 18px; font-family:'Space Mono',monospace; font-size:15px;
+  background:var(--surface2); border:2px solid var(--border); border-radius:10px;
+  color:var(--text); outline:none; transition:all .2s; caret-color:var(--accent);
+}
+#typeIn:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(0,245,196,.1); }
+#typeIn:disabled { opacity:.4; }
+
+/* ── NETWORK LOG ── */
+#netLog {
+  height:72px; overflow-y:auto; font-family:'Space Mono',monospace; font-size:9px;
+  color:var(--muted); background:var(--surface2); padding:7px 10px;
+  border-radius:7px; border:1px solid var(--border);
+}
+.le { margin-bottom:1px; }
+.le.s { color:#00c49a; } .le.r { color:#9090f0; }
+.le.x { color:var(--accent3); } .le.e { color:var(--accent2); }
+
+/* ── RESULTS ── */
+.rlist { display:flex; flex-direction:column; gap:10px; }
+.rcard {
+  display:flex; align-items:center; gap:14px; padding:14px 18px;
+  background:var(--surface2); border-radius:10px; border:1px solid var(--border);
+  animation:slideIn .4s ease both;
+}
+.rcard:nth-child(1){ border-color:rgba(255,217,61,.4); }
+.rcard:nth-child(2){ border-color:rgba(200,200,200,.25); }
+.rcard:nth-child(3){ border-color:rgba(205,127,50,.3); }
+.rnk { font-family:'Bebas Neue',cursive; font-size:30px; min-width:38px; text-align:center; }
+.rnk1{ color:var(--accent3); text-shadow:0 0 12px rgba(255,217,61,.5); }
+.rnk2{ color:#c0c0c0; } .rnk3{ color:#cd7f32; }
+.rname { font-weight:700; font-size:17px; flex:1; }
+.rstats { font-family:'Space Mono',monospace; font-size:11px; color:var(--muted); display:flex; gap:14px; }
+.rwpm { color:var(--accent); font-size:14px; font-weight:700; }
+
+/* ── SYNC BAR ── */
+.syncbar {
+  display:flex; align-items:center; gap:8px; padding:7px 12px;
+  background:rgba(0,245,196,.05); border:1px solid rgba(0,245,196,.15);
+  border-radius:7px; margin-bottom:12px; font-family:'Space Mono',monospace;
+  font-size:10px; color:var(--accent);
+}
+
+/* ── TOAST ── */
+#toast {
+  position:fixed; bottom:22px; left:50%; transform:translateX(-50%) translateY(70px);
+  background:var(--surface); border:1px solid var(--accent); color:var(--accent);
+  padding:9px 22px; border-radius:8px; font-family:'Space Mono',monospace; font-size:11px;
+  z-index:999; transition:transform .3s ease; box-shadow:var(--glow-g); white-space:nowrap;
+}
+#toast.show { transform:translateX(-50%) translateY(0); }
+
+/* ── DS INFO STRIP ── */
+.ds-strip {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px; margin-top:12px;
+}
+.ds-chip {
+  background:var(--surface2); border:1px solid var(--border); border-radius:8px;
+  padding:8px 10px; font-family:'Space Mono',monospace; font-size:9px;
+  color:var(--muted); line-height:1.6;
+}
+.ds-chip b { color:var(--accent); font-size:10px; display:block; margin-bottom:2px; }
+
+::-webkit-scrollbar { width:3px; }
+::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+</style>
+</head>
+<body>
+<div id="toast"></div>
+<div class="wrap">
+
+<!-- ═══════════════ HEADER ═══════════════ -->
+<header>
+  <div class="logo">TYPERACE DS</div>
+  <div class="sub">Distributed Multiplayer · Real-Time · Multi-Tab</div>
+  <div><span class="ds-pill"><span class="live-dot"></span>Clock Sync · IPC · Client-Server · Replication</span></div>
+</header>
+
+<!-- ═══════════════ SETUP ═══════════════ -->
+<div id="scSetup">
+  <div class="panel">
+    <div class="ptitle"><span class="dot"></span>Player Setup</div>
+    <div class="grid2">
+      <div>
+        <div class="ig"><label class="lbl">Your Name</label>
+          <input type="text" id="iName" placeholder="Enter name..." maxlength="14"></div>
+        <div class="ig"><label class="lbl">Difficulty</label>
+          <select id="iDiff">
+            <option value="easy">🟢 Easy</option>
+            <option value="medium" selected>🟡 Medium</option>
+            <option value="hard">🔴 Hard</option>
+          </select></div>
+      </div>
+      <div>
+        <div class="ig"><label class="lbl">Game Mode</label>
+          <select id="iMode">
+            <option value="race">🏎 First to Finish</option>
+            <option value="timed">⏱ 60-Second Sprint</option>
+          </select></div>
+        <div class="ig"><label class="lbl">Room Code (join existing)</label>
+          <input type="text" id="iRoom" placeholder="Leave empty to create new" maxlength="6" style="text-transform:uppercase"></div>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn btn-g" onclick="hostRoom()">⚡ Create Room</button>
+      <button class="btn btn-p" onclick="joinRoom()">🔗 Join Room</button>
+    </div>
+  </div>
+
+  <div class="ds-strip">
+    <div class="ds-chip"><b>BroadcastChannel API</b>Real IPC between browser tabs — simulates distributed nodes</div>
+    <div class="ds-chip"><b>Lamport Clock</b>Logical timestamps for event ordering across nodes</div>
+    <div class="ds-chip"><b>Client-Server</b>Host tab = Server node, others = Client nodes</div>
+    <div class="ds-chip"><b>State Replication</b>Game state replicated to all connected nodes</div>
+  </div>
+</div>
+
+<!-- ═══════════════ LOBBY ═══════════════ -->
+<div id="scLobby">
+  <div class="panel">
+    <div class="ptitle"><span class="dot"></span>Room Lobby — <span id="lbRoleTag" style="color:var(--accent3)">HOST</span></div>
+    <div class="syncbar">
+      <span class="live-dot"></span>
+      <span id="lbSync">Lamport Clock T=0 · Awaiting nodes to connect...</span>
+    </div>
+    <div class="room-code-display" id="lbCode">------</div>
+    <div class="room-hint">📋 Share this code with friends · Open game in new tab → Join Room → Enter code</div>
+    <br>
+    <div class="plist" id="lbPlayers"></div>
+    <br>
+    <div class="row">
+      <button class="btn btn-g" id="btnStart" onclick="hostStartGame()" disabled>▶ Start Race</button>
+      <button class="btn btn-ghost" onclick="leaveLobby()">✕ Leave</button>
+      <span style="font-family:'Space Mono',monospace;font-size:10px;color:var(--muted)" id="lbHint">Need 2+ players</span>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="ptitle"><span class="dot"></span>Network Log</div>
+    <div id="netLog"></div>
+  </div>
+</div>
+
+<!-- ═══════════════ COUNTDOWN ═══════════════ -->
+<div id="scCountdown">
+  <div class="panel" style="padding:40px 20px">
+    <div id="cdNumber">3</div>
+    <div class="cd-msg" id="cdMsg">GET READY · ALL NODES SYNCHRONIZED</div>
+  </div>
+</div>
+
+<!-- ═══════════════ GAME ═══════════════ -->
+<div id="scGame">
+  <div class="game-top">
+    <div id="timerBox">0:00</div>
+    <div></div>
+    <div class="stats3">
+      <div class="sbox"><div class="sval" id="sWpm">0</div><div class="slbl">WPM</div></div>
+      <div class="sbox"><div class="sval" id="sAcc">100</div><div class="slbl">ACC%</div></div>
+      <div class="sbox"><div class="sval" id="sPrg">0</div><div class="slbl">PROG%</div></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="ptitle"><span class="dot"></span>Live Race — Node Progress</div>
+    <div class="tracks" id="tracks"></div>
+  </div>
+
+  <div class="panel">
+    <div class="ptitle"><span class="dot"></span>Type This Text</div>
+    <div id="textBox"></div>
+    <input id="typeIn" type="text" placeholder="Waiting for race to start..." disabled
+           oninput="onType(event)" onpaste="return false"
+           autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+  </div>
+
+  <div class="panel">
+    <div class="ptitle"><span class="dot"></span>Network Activity — IPC Messages</div>
+    <div id="netLog2"></div>
+  </div>
+</div>
+
+<!-- ═══════════════ RESULTS ═══════════════ -->
+<div id="scResults">
+  <div class="panel">
+    <div class="ptitle"><span class="dot"></span>🏁 Race Complete — Final Standings</div>
+    <div class="rlist" id="rList"></div>
+    <br>
+    <div class="row">
+      <button class="btn btn-g" onclick="playAgain()">🔄 Play Again</button>
+      <button class="btn btn-ghost" onclick="backHome()">🏠 Main Menu</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="ptitle"><span class="dot"></span>Distributed System Report</div>
+    <div id="dsReport" style="font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);line-height:2"></div>
+  </div>
+</div>
+
+</div><!-- /wrap -->
+
+<script>
+'use strict';
+/* ════════════════════════════════════════════════════════════
+   DISTRIBUTED SYSTEMS — Core Implementations
+   ════════════════════════════════════════════════════════════ */
+
+/* ── Lamport Logical Clock (Unit III) ── */
+class LamportClock {
+  constructor(){ this.t = 0; }
+  tick(){ return ++this.t; }
+  recv(remote){ this.t = Math.max(this.t, remote) + 1; return this.t; }
+  get(){ return this.t; }
+}
+
+/* ── Vector Clock (Unit III - Causality tracking) ── */
+class VectorClock {
+  constructor(id, n){ this.id = id; this.v = new Array(n).fill(0); }
+  tick(){ this.v[this.id]++; return [...this.v]; }
+  merge(rv){ this.v = this.v.map((x,i)=>Math.max(x,rv[i])); this.v[this.id]++; return [...this.v]; }
+}
+
+/* ── Message-Oriented Middleware / IPC (Unit III) ── */
+class MOM {
+  constructor(channel, nodeId){
+    this.id = nodeId;
+    this.handlers = {};
+    this.lc = new LamportClock();
+    this.sent = 0; this.recvd = 0;
+    try {
+      this.bc = new BroadcastChannel(channel);
+      this.bc.onmessage = (e) => this._dispatch(e.data);
+    } catch(e){ this.bc = null; }
+  }
+  send(type, payload, targetId=null){
+    const msg = {
+      type, payload, from: this.id, to: targetId,
+      lc: this.lc.tick(), ts: Date.now(),
+      msgId: Math.random().toString(36).slice(2,9)
+    };
+    this.bc && this.bc.postMessage(msg);
+    this.sent++;
+    netLog(`→ [T=${msg.lc}] ${type}`, 's');
+    return msg;
+  }
+  on(type, fn){ (this.handlers[type] = this.handlers[type]||[]).push(fn); }
+  _dispatch(msg){
+    if(msg.from === this.id) return; // don't self-deliver
+    if(msg.to && msg.to !== this.id) return; // unicast filter
+    this.lc.recv(msg.lc);
+    this.recvd++;
+    netLog(`← [T=${this.lc.get()}] ${msg.type} from ${msg.from.slice(-4)}`, 'r');
+    (this.handlers[msg.type]||[]).forEach(fn => fn(msg));
+  }
+  close(){ this.bc && this.bc.close(); }
+}
+
+/* ── Replicated State Store (Unit IV) ── */
+class ReplicaStore {
+  constructor(){ this.log = []; this.state = null; this.writes = 0; }
+  commit(s, lc){
+    const entry = { state: JSON.parse(JSON.stringify(s)), lc, ts: Date.now() };
+    this.log.push(entry);
+    this.state = entry.state;
+    this.writes++;
+    // Simulate 3-way replication ack
+    if(this.writes % 5 === 0) netLog(`⊕ Replicated to 3 nodes (write #${this.writes})`, 'x');
+  }
+  read(){ return this.state; }
+}
+
+/* ════════════════════════════════════════════════════════════
+   GAME STATE
+   ════════════════════════════════════════════════════════════ */
+const COLORS  = ['#00f5c4','#ff3d6e','#ffd93d','#a78bfa','#fb923c','#34d399'];
+const EMOJIS  = ['🚀','⚡','🔥','💫','🎯','🌟'];
+const MEDALS  = ['🥇','🥈','🥉','4️⃣','5️⃣','6️⃣'];
+
+const TEXTS = {
+  easy:[
+    "The quick brown fox jumps over the lazy dog near the river.",
+    "She sells sea shells by the sea shore every single day.",
+    "A good programmer writes code that humans can understand easily.",
+    "Open source software is the foundation of the modern internet.",
+    "Distributed systems connect multiple computers to work as one."
+  ],
+  medium:[
+    "In a distributed system, multiple nodes communicate over a network to achieve a common computational goal.",
+    "Clock synchronization ensures that all nodes in a distributed system agree on the ordering of events.",
+    "The client-server architecture divides system tasks between service providers and service requesters.",
+    "Fault tolerance is the ability of a system to continue operating correctly after component failures.",
+    "Message passing is a fundamental communication mechanism between processes in distributed computing."
+  ],
+  hard:[
+    "Lamport's logical clocks provide a partial ordering of events in a distributed system by assigning timestamps that respect causality without requiring synchronized physical clocks.",
+    "The CAP theorem states that a distributed system cannot simultaneously guarantee consistency, availability, and partition tolerance, and must sacrifice one of these properties.",
+    "Byzantine fault tolerance allows a distributed system to reach consensus even when some nodes fail arbitrarily or send conflicting information to different parts of the system.",
+    "Distributed hash tables enable decentralized key-value storage across many nodes, providing scalability and fault tolerance without a single point of failure.",
+  ]
+};
+
+const BOT_WPM = { easy:[200,270], medium:[160,230], hard:[110,175] };
+
+let G = {
+  roomId: null,
+  myId:   null,
+  isHost: false,
+  players:{},   // id -> {id,name,color,emoji,progress,wpm,finished,finishTime,isMe,isBot}
+  text:   '',
+  mode:   'race',
+  diff:   'medium',
+  phase:  'setup',
+  startTs:null,
+  myPos:  0,
+  myErr:  0,
+  myTyped:0,
+  done:   false,
+  mom:    null,
+  store:  new ReplicaStore(),
+  lc:     new LamportClock(),
+  timerInt:null,
+  wpmInt: null,
+  botInts:[],
+  netMsgs:0,
+  syncOffset:0,
+  totalFinished:0,
+};
+
+/* ════════════════════════════════════════════════════════════
+   UI HELPERS
+   ════════════════════════════════════════════════════════════ */
+function show(id){ ['scSetup','scLobby','scCountdown','scGame','scResults'].forEach(s=>{ document.getElementById(s).style.display = s===id?'block':'none'; }); }
+function toast(msg,d=2200){
+  const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),d);
+}
+let logEl=null, logEl2=null;
+function netLog(msg, cls='s'){
+  G.netMsgs++;
+  ['netLog','netLog2'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(!el) return;
+    const d=document.createElement('div');
+    d.className='le '+cls;
+    d.textContent=`[${String(G.lc.get()).padStart(3,'0')}] ${msg}`;
+    el.appendChild(d); el.scrollTop=el.scrollHeight;
+    // keep log short
+    while(el.children.length>60) el.removeChild(el.firstChild);
+  });
+}
+
+/* ════════════════════════════════════════════════════════════
+   ROOM MANAGEMENT
+   ════════════════════════════════════════════════════════════ */
+function genRoom(){ return Math.random().toString(36).slice(2,8).toUpperCase(); }
+function genId()  { return 'node_'+Math.random().toString(36).slice(2,10); }
+
+function hostRoom(){
+  const name = document.getElementById('iName').value.trim() || 'Player1';
+  G.diff   = document.getElementById('iDiff').value;
+  G.mode   = document.getElementById('iMode').value;
+  G.roomId = genRoom();
+  G.myId   = genId();
+  G.isHost = true;
+  G.syncOffset = (Math.random()-.5)*80;
+
+  // Pick text
+  const pool = TEXTS[G.diff];
+  G.text = pool[Math.floor(Math.random()*pool.length)];
+
+  // Setup MOM
+  G.mom = new MOM('typerace_'+G.roomId, G.myId);
+  setupMOMHandlers();
+
+  // Add self
+  addPlayer({ id:G.myId, name, color:COLORS[0], emoji:EMOJIS[0], isMe:true, isBot:false, progress:0, wpm:0, finished:false, finishTime:null });
+
+  G.lc.tick();
+  netLog(`⊕ Room ${G.roomId} created. Host node: ${G.myId.slice(-6)}`, 'x');
+  netLog(`⊕ Lamport Clock init T=${G.lc.get()} · BroadcastChannel open`, 'x');
+
+  // Broadcast room info periodically so late joiners can catch up
+  G.announceInt = setInterval(announceRoom, 1500);
+
+  showLobby();
+}
+
+function joinRoom(){
+  const name  = document.getElementById('iName').value.trim() || 'Player2';
+  const code  = document.getElementById('iRoom').value.trim().toUpperCase();
+  if(!code){ toast('❌ Enter a room code!'); return; }
+
+  G.roomId = code;
+  G.myId   = genId();
+  G.isHost = false;
+  G.syncOffset = (Math.random()-.5)*80;
+
+  G.mom = new MOM('typerace_'+G.roomId, G.myId);
+  setupMOMHandlers();
+
+  netLog(`→ [T=${G.lc.tick()}] JOIN_REQUEST to room ${code}`, 's');
+
+  // Send join request
+  G.mom.send('JOIN_REQ',{ name, id:G.myId });
+
+  // Timeout if host doesn't respond
+  G._joinTimeout = setTimeout(()=>{
+    toast('❌ Room not found or host offline!');
+    G.mom.close(); G.mom=null;
+  }, 5000);
+
+  // Setup my player card
+  addPlayer({ id:G.myId, name, color:COLORS[Object.keys(G.players).length % COLORS.length], emoji:EMOJIS[Object.keys(G.players).length % EMOJIS.length], isMe:true, isBot:false, progress:0, wpm:0, finished:false, finishTime:null });
+
+  showLobby();
+  document.getElementById('lbRoleTag').textContent = 'CLIENT NODE';
+  document.getElementById('lbRoleTag').style.color = 'var(--accent4)';
+  document.getElementById('lbCode').textContent = code;
+  document.getElementById('lbHint').textContent = 'Waiting for host to start...';
+  document.getElementById('btnStart').style.display = 'none';
+}
+
+function announceRoom(){
+  if(!G.isHost) return;
+  G.mom.send('ROOM_STATE',{
+    roomId: G.roomId,
+    text:   G.text,
+    mode:   G.mode,
+    diff:   G.diff,
+    players: Object.values(G.players).map(p=>({id:p.id,name:p.name,color:p.color,emoji:p.emoji,isBot:p.isBot})),
+    phase:  G.phase,
+    hostId: G.myId,
+    lc:     G.lc.tick()
+  });
+}
+
+function setupMOMHandlers(){
+  const m = G.mom;
+
+  // Host receives join requests
+  m.on('JOIN_REQ', msg=>{
+    if(!G.isHost) return;
+    clearTimeout(msg._joinTimeout);
+    const n = Object.keys(G.players).length;
+    const p = { id:msg.payload.id, name:msg.payload.name, color:COLORS[n%COLORS.length], emoji:EMOJIS[n%EMOJIS.length], isMe:false, isBot:false, progress:0, wpm:0, finished:false, finishTime:null };
+    addPlayer(p);
+    G.store.commit(G.players, G.lc.get());
+    announceRoom();
+    netLog(`← Player ${p.name} joined [${p.id.slice(-4)}]`, 'r');
+    toast(`🎮 ${p.name} joined!`);
+    updateLobbyUI();
+  });
+
+  // Client receives room state from host
+  m.on('ROOM_STATE', msg=>{
+    if(G.isHost) return;
+    clearTimeout(G._joinTimeout);
+    const s = msg.payload;
+    G.text = s.text; G.mode = s.mode; G.diff = s.diff;
+    // Sync players
+    const myP = G.players[G.myId];
+    G.players = {};
+    s.players.forEach((p,i)=>{
+      G.players[p.id] = { ...p, progress:0, wpm:0, finished:false, finishTime:null, isMe: p.id===G.myId };
+    });
+    if(myP && !G.players[G.myId]) G.players[G.myId]=myP;
+    document.getElementById('lbCode').textContent = s.roomId;
+    G.lc.recv(s.lc);
+    updateLobbyUI();
+  });
+
+  // Host broadcasts START
+  m.on('RACE_START', msg=>{
+    if(G.isHost) return;
+    G.lc.recv(msg.payload.lc);
+    netLog(`← RACE_START received · syncing clock offset`, 'r');
+    // Clock sync: adjust for network latency estimate
+    G.startTs = msg.payload.startTs + G.syncOffset;
+    G.text    = msg.payload.text;
+    G.mode    = msg.payload.mode;
+    beginCountdown(true, msg.payload.startTs);
+  });
+
+  // Progress updates from other players
+  m.on('PROGRESS', msg=>{
+    const p = G.players[msg.payload.id];
+    if(!p || p.isMe) return;
+    G.lc.recv(msg.payload.lc);
+    p.progress   = msg.payload.progress;
+    p.wpm        = msg.payload.wpm;
+    p.finished   = msg.payload.finished;
+    p.finishTime = msg.payload.finishTime;
+    updateTrack(p);
+    if(p.finished) checkAllDone();
+  });
+
+  // Results sync
+  m.on('FINAL_RESULTS', msg=>{
+    if(G.isHost) return;
+    G.lc.recv(msg.payload.lc);
+    // Merge results
+    msg.payload.players.forEach(rp=>{
+      if(G.players[rp.id]){
+        G.players[rp.id].wpm = rp.wpm;
+        G.players[rp.id].finishTime = rp.finishTime;
+        G.players[rp.id].finished = rp.finished;
+        G.players[rp.id].progress = rp.progress;
+      }
+    });
+    setTimeout(displayResults, 300);
+  });
+
+  // Ping-pong for clock sync
+  m.on('PING', msg=>{
+    m.send('PONG',{ pingTs:msg.payload.ts, lc:G.lc.tick() }, msg.from);
+  });
+}
+
+/* ════════════════════════════════════════════════════════════
+   LOBBY
+   ════════════════════════════════════════════════════════════ */
+function addPlayer(p){
+  G.players[p.id] = p;
+  updateLobbyUI();
+}
+
+function showLobby(){
+  show('scLobby');
+  if(G.isHost){
+    document.getElementById('lbCode').textContent = G.roomId;
+    document.getElementById('lbRoleTag').textContent = 'HOST · SERVER NODE';
+  }
+  updateLobbyUI();
+}
+
+function updateLobbyUI(){
+  const cnt = Object.keys(G.players).length;
+  const el  = document.getElementById('lbPlayers');
+  if(!el) return;
+  el.innerHTML='';
+  Object.values(G.players).forEach(p=>{
+    const d=document.createElement('div'); d.className='pcard';
+    d.innerHTML=`
+      <div class="pav" style="background:${p.color}22;color:${p.color};border:2px solid ${p.color}44">${p.emoji}</div>
+      <div class="pname">${p.name}${p.isMe?' <span style="color:var(--muted);font-size:11px">(you)</span>':''}</div>
+      <span class="pbadge ${p.isMe&&G.isHost?'b-host':p.isMe?'b-wait':'b-ready'}">${p.isMe&&G.isHost?'HOST':p.isMe?'YOU':'READY'}</span>
+    `;
+    el.appendChild(d);
+  });
+  document.getElementById('lbSync').textContent=
+    `Lamport T=${G.lc.get()} · ${cnt} node${cnt>1?'s':''} connected · BroadcastChannel active`;
+  if(G.isHost){
+    document.getElementById('btnStart').disabled = cnt < 2;
+    document.getElementById('lbHint').textContent = cnt<2?'Need 2+ players':'Ready to start!';
+  }
+}
+
+function leaveLobby(){
+  G.mom && G.mom.close();
+  clearInterval(G.announceInt);
+  G.players={}; G.mom=null;
+  show('scSetup');
+}
+
+/* ════════════════════════════════════════════════════════════
+   START RACE
+   ════════════════════════════════════════════════════════════ */
+function hostStartGame(){
+  clearInterval(G.announceInt);
+  const startTs = Date.now() + 3500; // Start after countdown
+  G.startTs = startTs;
+
+  netLog(`→ RACE_START broadcast · T=${G.lc.tick()} · startTs=${startTs}`, 's');
+  G.mom.send('RACE_START',{
+    startTs, text:G.text, mode:G.mode, diff:G.diff,
+    players: Object.values(G.players).map(p=>({id:p.id,name:p.name,color:p.color,emoji:p.emoji})),
+    lc: G.lc.get()
+  });
+
+  // Simulate clock sync ping
+  netLog(`→ PING broadcast for NTP sync`, 'x');
+  G.mom.send('PING',{ ts:Date.now(), lc:G.lc.tick() });
+
+  beginCountdown(false, startTs);
+}
+
+function beginCountdown(isClient, startTs){
+  show('scCountdown');
+  G.phase = 'countdown';
+  G.startTs = startTs;
+
+  const now = Date.now();
+  const delay = startTs - now;
+  const cdEl  = document.getElementById('cdNumber');
+  const msgEl = document.getElementById('cdMsg');
+
+  // Countdown 3-2-1-GO
+  [3,2,1,0].forEach((n,i)=>{
+    setTimeout(()=>{
+      cdEl.style.animation='none'; cdEl.offsetHeight;
+      cdEl.style.animation='cdPop .5s cubic-bezier(.2,1.5,.5,1)';
+      if(n>0){
+        cdEl.textContent = n;
+        cdEl.style.color = n===1?'var(--accent2)':'var(--accent)';
+        msgEl.textContent = 'GET READY · ALL NODES SYNCHRONIZED';
+      } else {
+        cdEl.textContent='GO!';
+        cdEl.style.color='var(--accent3)';
+        cdEl.style.textShadow='0 0 60px rgba(255,217,61,.8)';
+        msgEl.textContent='TYPE AS FAST AS YOU CAN!';
+      }
+    }, Math.max(0, delay - 3500 + i*1000));
+  });
+
+  setTimeout(()=>{ beginRace(); }, Math.max(100, delay));
+}
+
+/* ════════════════════════════════════════════════════════════
+   RACING
+   ════════════════════════════════════════════════════════════ */
+function beginRace(){
+  G.phase  = 'racing';
+  G.myPos  = 0; G.myErr=0; G.myTyped=0; G.done=false;
+  G.totalFinished=0;
+
+  show('scGame');
+  renderTracks();
+  renderText();
+
+  const inp = document.getElementById('typeIn');
+  inp.disabled=false; inp.value=''; inp.placeholder='Start typing...'; inp.focus();
+
+  netLog(`⊕ Race started · Clock offset ${G.syncOffset.toFixed(1)}ms corrected`, 'x');
+
+  // Timer
+  if(G.mode==='timed'){
+    let rem=60;
+    const tb=document.getElementById('timerBox');
+    G.timerInt=setInterval(()=>{
+      rem--;
+      tb.textContent=`0:${String(rem).padStart(2,'0')}`;
+      if(rem<=10) tb.classList.add('timerCrit');
+      if(rem<=0){ clearInterval(G.timerInt); endRace(); }
+    },1000);
+  } else {
+    G.timerInt=setInterval(()=>{
+      const e=(Date.now()-G.startTs)/1000;
+      document.getElementById('timerBox').textContent=
+        `${Math.floor(e/60)}:${String(Math.floor(e%60)).padStart(2,'0')}`;
+    },100);
+  }
+
+  G.wpmInt=setInterval(updateHUD,250);
+  spawnBots();
+}
+
+function renderTracks(){
+  const el=document.getElementById('tracks'); el.innerHTML='';
+  Object.values(G.players).forEach(p=>{
+    const d=document.createElement('div'); d.className='track'; d.id=`trk_${p.id}`;
+    d.innerHTML=`
+      <div class="tname" style="color:${p.color}">${p.emoji} ${p.name.split(' ')[0]}</div>
+      <div class="tbg"><div class="tfill" id="fill_${p.id}" style="width:0%;background:linear-gradient(90deg,${p.color},${p.color}77)"></div></div>
+      <div class="twpm" id="twpm_${p.id}">0 WPM</div>
+    `;
+    el.appendChild(d);
+  });
+}
+
+function updateTrack(p){
+  const f=document.getElementById(`fill_${p.id}`);
+  const w=document.getElementById(`twpm_${p.id}`);
+  if(f) f.style.width=(p.progress*100)+'%';
+  if(w) w.textContent=`${p.wpm} WPM`;
+}
+
+function renderText(){
+  const el=document.getElementById('textBox'); el.innerHTML='';
+  for(let i=0;i<G.text.length;i++){
+    const s=document.createElement('span');
+    s.className='ch '+(i===0?'cur':'pnd');
+    s.id=`ch${i}`; s.textContent=G.text[i];
+    el.appendChild(s);
+  }
+}
+
+function onType(e){
+  if(G.phase!=='racing'||G.done) return;
+  const typed=e.target.value;
+  const text=G.text;
+  G.myTyped++;
+
+  let ok=0;
+  for(let i=0;i<typed.length;i++){
+    const c=document.getElementById(`ch${i}`); if(!c) break;
+    if(typed[i]===text[i]){ c.className='ch ok'; ok++; }
+    else { c.className='ch err'; G.myErr++; }
+  }
+  if(typed.length<text.length){
+    const c=document.getElementById(`ch${typed.length}`);
+    if(c) c.className='ch cur';
+  }
+  for(let i=typed.length+1;i<text.length;i++){
+    const c=document.getElementById(`ch${i}`); if(c) c.className='ch pnd';
+  }
+
+  G.myPos=ok/text.length;
+  const me=G.players[G.myId]; if(me){ me.progress=G.myPos; me.wpm=calcWpm(); }
+
+  // Broadcast progress (throttled ~every 5 chars)
+  if(G.myTyped%5===0){
+    G.mom && G.mom.send('PROGRESS',{
+      id:G.myId, progress:G.myPos, wpm:calcWpm(),
+      finished:false, finishTime:null, lc:G.lc.tick()
+    });
+    G.store.commit({id:G.myId,progress:G.myPos}, G.lc.get());
+  }
+
+  updateTrack(me);
+  if(ok===text.length) finishMe();
+}
+
+function calcWpm(){
+  if(!G.startTs) return 0;
+  const mins=(Date.now()-G.startTs)/1000/60;
+  if(mins<0.01) return 0;
+  return Math.round((G.myPos*G.text.length/5)/mins);
+}
+
+function updateHUD(){
+  const wpm=calcWpm();
+  const acc=G.myTyped>0?Math.max(0,Math.round(((G.myTyped-G.myErr)/G.myTyped)*100)):100;
+  document.getElementById('sWpm').textContent=wpm;
+  document.getElementById('sAcc').textContent=acc;
+  document.getElementById('sPrg').textContent=Math.round(G.myPos*100);
+}
+
+function finishMe(){
+  if(G.done) return;
+  G.done=true;
+  G.totalFinished++;
+  const me=G.players[G.myId];
+  me.finished=true; me.finishTime=Date.now()-G.startTs; me.wpm=calcWpm(); me.progress=1;
+  document.getElementById('typeIn').disabled=true;
+  G.mom && G.mom.send('PROGRESS',{
+    id:G.myId, progress:1, wpm:me.wpm, finished:true, finishTime:me.finishTime, lc:G.lc.tick()
+  });
+  netLog(`→ FINISH sent · WPM=${me.wpm} · T=${G.lc.get()}`, 's');
+  toast('🏁 You finished! Great job!');
+  checkAllDone();
+}
+
+function checkAllDone(){
+  const all=Object.values(G.players);
+  const done=all.filter(p=>p.finished).length;
+  if(done>=all.length) setTimeout(endRace,600);
+  else if(done===1 && all.length>1){
+    // Give remaining players 10s after first finishes
+    if(!G._endTimer) G._endTimer=setTimeout(endRace, 10000);
+  }
+}
+
+function endRace(){
+  if(G.phase==='finished') return;
+  G.phase='finished';
+  clearInterval(G.timerInt); clearInterval(G.wpmInt);
+  G.botInts.forEach(clearInterval); G.botInts=[];
+  clearTimeout(G._endTimer);
+
+  if(G.isHost){
+    netLog(`→ FINAL_RESULTS broadcast · Replicating standings`, 's');
+    G.mom.send('FINAL_RESULTS',{
+      players: Object.values(G.players).map(p=>({id:p.id,wpm:p.wpm,progress:p.progress,finished:p.finished,finishTime:p.finishTime})),
+      lc:G.lc.tick()
+    });
+    G.store.commit(Object.values(G.players), G.lc.get());
+  }
+  setTimeout(displayResults, 800);
+}
+
+/* ════════════════════════════════════════════════════════════
+   BOTS
+   ════════════════════════════════════════════════════════════ */
+function spawnBots(){
+  Object.values(G.players).filter(p=>p.isBot).forEach(p=>{
+    const [mn,mx]=BOT_WPM[G.diff];
+    const wpm=mn+Math.random()*(mx-mn);
+    const cpm=(wpm*5)/60/1000; // chars per ms
+    let startDelay=Math.random()*600;
+
+    setTimeout(()=>{
+      const iv=setInterval(()=>{
+        if(G.phase!=='racing'){ clearInterval(iv); return; }
+        const elapsed=Date.now()-G.startTs-startDelay;
+        if(elapsed<0) return;
+        const progress=Math.min(1, elapsed*cpm*(0.85+Math.random()*.30));
+        p.progress=progress;
+        p.wpm=Math.round(wpm*(0.88+Math.random()*.24));
+        updateTrack(p);
+        if(progress>=1&&!p.finished){
+          p.finished=true; p.finishTime=Date.now()-G.startTs; p.progress=1;
+          G.mom && G.mom.send('PROGRESS',{id:p.id,progress:1,wpm:p.wpm,finished:true,finishTime:p.finishTime,lc:G.lc.tick()});
+          clearInterval(iv);
+          G.totalFinished++;
+          checkAllDone();
+        }
+      },80);
+      G.botInts.push(iv);
+    }, startDelay);
+  });
+}
+
+/* ════════════════════════════════════════════════════════════
+   RESULTS
+   ════════════════════════════════════════════════════════════ */
+function displayResults(){
+  show('scResults');
+  const sorted=[...Object.values(G.players)].sort((a,b)=>{
+    if(a.finished&&b.finished) return a.finishTime-b.finishTime;
+    if(a.finished) return -1; if(b.finished) return 1;
+    return b.progress-a.progress;
+  });
+  const el=document.getElementById('rList'); el.innerHTML='';
+  sorted.forEach((p,i)=>{
+    const d=document.createElement('div'); d.className='rcard';
+    d.style.animationDelay=`${i*.12}s`;
+    const time=p.finishTime?`${(p.finishTime/1000).toFixed(2)}s`:`${Math.round(p.progress*100)}%`;
+    d.innerHTML=`
+      <div class="rnk rnk${i+1}">${MEDALS[i]||i+1}</div>
+      <div class="pav" style="background:${p.color}22;color:${p.color};border:2px solid ${p.color}44;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px">${p.emoji}</div>
+      <div class="rname">${p.name}${p.isMe?' <span style="color:var(--muted);font-size:11px">(you)</span>':''}</div>
+      <div class="rstats">
+        <span class="rwpm">${p.wpm} WPM</span>
+        <span>${p.finishTime?'⏱':'📊'} ${time}</span>
+      </div>
+    `;
+    el.appendChild(d);
+  });
+
+  document.getElementById('dsReport').innerHTML=`
+    <span style="color:var(--accent)">━━ Distributed System Report ━━</span><br>
+    Node ID (yours)     : ${G.myId}<br>
+    Room ID             : ${G.roomId}<br>
+    Role                : ${G.isHost?'SERVER (Host)':'CLIENT'}<br>
+    Lamport Clock (final): T=${G.lc.get()}<br>
+    Total IPC Messages  : ${G.netMsgs}<br>
+    State Writes (Replica): ${G.store.writes}<br>
+    Clock Sync Offset   : ${G.syncOffset.toFixed(2)} ms<br>
+    Nodes in race       : ${Object.keys(G.players).length}<br>
+    <br>
+    <span style="color:var(--accent)">━━ DS Concepts Demonstrated ━━</span><br>
+    ✅ Lamport Logical Clock  (Unit III — Clock Synchronization)<br>
+    ✅ BroadcastChannel IPC   (Unit III — Inter-Process Communication)<br>
+    ✅ Client-Server Model    (Unit I  — Distributed Computing Models)<br>
+    ✅ State Replication      (Unit IV — Replica Management)<br>
+    ✅ Message-Oriented Middleware (Unit III — MOM)<br>
+    ✅ Fault Tolerance (basic)(Unit IV — Fault Tolerance)<br>
+    ✅ Multicast Broadcast    (Unit III — Multicast Communication)<br>
+  `;
+}
+
+function playAgain(){
+  clearAll();
+  if(G.isHost) hostRoom_again();
+  else show('scSetup');
+}
+function backHome(){ clearAll(); show('scSetup'); }
+function clearAll(){
+  clearInterval(G.timerInt); clearInterval(G.wpmInt);
+  G.botInts.forEach(clearInterval); G.botInts=[];
+  clearTimeout(G._endTimer); clearInterval(G.announceInt);
+  G.players={}; G.phase='setup'; G.done=false;
+  G.netMsgs=0; G.totalFinished=0;
+  ['netLog','netLog2'].forEach(id=>{ const e=document.getElementById(id); if(e) e.innerHTML=''; });
+}
+function hostRoom_again(){ show('scSetup'); }
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "typerace",
+  "version": "1.0.0",
+  "description": "Distributed Multiplayer Typing Race Game \u2014 BE IT DS Mini Project",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.7.2"
+  }
+}
